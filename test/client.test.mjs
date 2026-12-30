@@ -376,17 +376,59 @@ function attachSessionFiber(row, node) {
 // the row itself, and the only contextmenu handling is that button's own
 // preventDefault/stopPropagation.
 
-/** Minimal client context: effect runs the body and returns teardown. */
-function clientCtx() {
+/**
+ * Minimal client context: effect runs the body and returns teardown, and a
+ * locale stub mirrors the host Client locale service's register/bind/subscribe
+ * contract so the plugin's dictionary and live retranslation are exercised.
+ */
+function clientCtx({ language = 'zh' } = {}) {
   const effects = []
+  const dictionaries = new Map()
+  const listeners = new Set()
+  let active = language
+  const locale = {
+    register(namespace, tables) {
+      if (dictionaries.has(namespace)) throw new Error('namespace already registered: ' + namespace)
+      dictionaries.set(namespace, tables)
+      return () => {
+        if (dictionaries.get(namespace) === tables) dictionaries.delete(namespace)
+      }
+    },
+    bind(namespace) {
+      return (key, params) => {
+        const tables = dictionaries.get(namespace) ?? {}
+        const dictionary = tables[active] ?? tables.en ?? tables.zh ?? {}
+        let template = dictionary[key] ?? key
+        if (params !== undefined) {
+          template = String(template).replace(/\{(\w+)\}/g, (match, name) =>
+            name in params ? String(params[name]) : match,
+          )
+        }
+        return template
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    getSnapshot() {
+      return { active, revision: 0 }
+    },
+  }
   return {
     effects,
+    locale,
+    setLanguage(next) {
+      active = next
+      for (const listener of [...listeners]) listener()
+    },
     ctx: {
       effect: (callback, label) => {
         const disposer = callback()
         effects.push({ label, disposer })
         return disposer
       },
+      locale,
     },
   }
 }
@@ -439,7 +481,7 @@ test('decorates a workspace row with a 附属 trigger', async () => {
 
   const triggers = row.querySelectorAll('[data-subworkspace-trigger]')
   assert.equal(triggers.length, 1, 'the workspace row must carry one trigger')
-  assert.equal(triggers[0].textContent, '附属')
+  assert.equal(triggers[0].textContent, '附属区')
 })
 
 test('does not decorate a session row', async () => {
@@ -659,6 +701,24 @@ test('a row carrying the official data-row-key is also decorated', async () => {
   assert.equal(row.querySelectorAll('[data-subworkspace-trigger]').length, 1)
 })
 
+test('a DSH 0.4 workspace row with a ws-<id> data-row-key is decorated', async () => {
+  resetDom()
+  stubFetch(LIST)
+  // dsh-better-workspace 0.4 renders workspace rows as bw-container-row and
+  // keys them ws-<workspaceId>; with no label match and no fiber this must
+  // still resolve through the id -> directory table the host publishes.
+  const row = addRow(documentStub.body, 'unrelated label')
+  row.className = 'bw-row bw-container-row'
+  row.setAttribute('data-row-key', 'ws-id-beta')
+
+  const { ctx } = clientCtx()
+  const { apply } = await loadClientModule('?case=dsh04-row-key')
+  apply(ctx)
+  await settle()
+
+  assert.equal(row.querySelectorAll('[data-subworkspace-trigger]').length, 1)
+})
+
 test('clicking the trigger opens a panel listing that workspace roots', async () => {
   resetDom()
   stubFetch({
@@ -829,6 +889,78 @@ test('the path input advertises ~/ and relative-path support', async () => {
   assert.ok(input, 'the panel must render a path input')
   assert.match(input.placeholder, /~\//, 'the placeholder must show the ~/ form')
   assert.match(input.placeholder, /相对工作区/, 'the placeholder must advertise workspace-relative paths')
+})
+
+test('declares the locale service dependency so the host knows why this module injects it', async () => {
+  const module = await loadClientModule('?case=inject-declaration')
+  assert.deepEqual(module.inject, ['locale'])
+  assert.equal(module.name, 'dsh-sub-workspace')
+})
+
+test('trigger, panel and empty state follow an English DSH language setting', async () => {
+  resetDom()
+  stubFetch({
+    '/api/sub-workspace/list': {
+      body: {
+        workspaces: [{ workspace: '/ws/alpha', id: 'id-alpha', title: 'alpha', roots: [] }],
+        storePath: '/store/affiliates.json',
+      },
+    },
+  })
+  const row = addRow(documentStub.body, 'alpha')
+  const { ctx } = clientCtx({ language: 'en' })
+  const { apply } = await loadClientModule('?case=i18n-en')
+  apply(ctx)
+  await settle()
+
+  const trigger = row.querySelectorAll('[data-subworkspace-trigger]')[0]
+  assert.equal(trigger.textContent, 'Affiliate')
+  assert.equal(trigger.title, 'Affiliate workspaces')
+
+  for (const handler of trigger.listeners.get('click') ?? []) {
+    handler({ preventDefault() {}, stopPropagation() {} })
+  }
+  await settle()
+
+  const panel = documentStub.body.querySelector('.sws-panel')
+  assert.ok(panel, 'the panel must open')
+  assert.equal(panel.querySelector('.sws-title').textContent, 'Affiliate workspaces')
+  assert.equal(panel.querySelector('.sws-close').textContent, 'Close')
+  assert.equal(panel.querySelector('.sws-path').textContent, 'Workspace: /ws/alpha')
+  assert.equal(panel.querySelector('.sws-empty').textContent, 'No affiliate paths yet')
+  assert.equal(panel.querySelector('.primary').textContent, 'Add')
+  assert.match(panel.querySelectorAll('input')[0].placeholder, /Absolute path/)
+})
+
+test('switching the DSH language updates the trigger and an open panel live', async () => {
+  resetDom()
+  stubFetch(LIST)
+  const row = addRow(documentStub.body, 'alpha')
+  const { ctx, setLanguage } = clientCtx({ language: 'zh' })
+  const { apply } = await loadClientModule('?case=i18n-switch')
+  apply(ctx)
+  await settle()
+
+  const trigger = row.querySelectorAll('[data-subworkspace-trigger]')[0]
+  assert.equal(trigger.textContent, '附属区')
+
+  for (const handler of trigger.listeners.get('click') ?? []) {
+    handler({ preventDefault() {}, stopPropagation() {} })
+  }
+  await settle()
+  const panel = documentStub.body.querySelector('.sws-panel')
+  assert.equal(panel.querySelector('.sws-title').textContent, '附属工作区')
+
+  setLanguage('en')
+
+  assert.equal(trigger.textContent, 'Affiliate')
+  assert.equal(trigger.title, 'Affiliate workspaces')
+  assert.equal(panel.querySelector('.sws-title').textContent, 'Affiliate workspaces')
+  assert.equal(panel.querySelector('.sws-close').textContent, 'Close')
+  assert.equal(panel.querySelector('.sws-path').textContent, 'Workspace: /ws/alpha · 1 affiliate path(s)')
+  assert.equal(panel.querySelector('.danger').textContent, 'Remove')
+  assert.equal(panel.querySelector('.primary').textContent, 'Add')
+  assert.match(panel.querySelectorAll('input')[0].placeholder, /Absolute path/)
 })
 
 test('decorates rows that mount AFTER activation (the poll fix)', async () => {

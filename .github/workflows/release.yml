@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a v* tag (e.g. v0.2.1) publishes the package to npm and creates a
+# Pushing a v* tag (e.g. v0.3.0) publishes the package to npm and creates a
 # GitHub Release. Can also be triggered manually from the Actions tab.
 on:
   push:

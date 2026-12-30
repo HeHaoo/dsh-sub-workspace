@@ -116,6 +116,75 @@ test('list publishes id and directory so the sidebar can map a row', async () =>
   assert.equal(payload.storePath, h.store.file)
 })
 
+test('list resolves the directory of a DSH 0.4 workspace through its default environment', async () => {
+  const registry = {
+    list: () => [{ id: 'ws-1', title: 'my-repo', defaultEnvironmentId: 'env-1' }],
+    environments: {
+      mainDirectory: (id) => (id === 'env-1' ? '/ws/from-environment' : undefined),
+    },
+  }
+  const h = harness({ registry })
+  const payload = await body(await h.routeOf(ROUTE_LIST).fetch(new Request(`http://127.0.0.1${ROUTE_LIST}`)))
+  const mine = payload.workspaces.find((w) => w.workspace === '/ws/from-environment')
+  assert.ok(mine, 'a DSH 0.4 workspace must publish the directory from its environment')
+  assert.equal(mine.id, 'ws-1')
+  assert.equal(mine.title, 'my-repo')
+  assert.deepEqual(mine.roots, [])
+})
+
+test('list reads environment resources when mainDirectory is unavailable', async () => {
+  const registry = {
+    list: () => [{ id: 'ws-1', title: 'my-repo', defaultEnvironmentId: 'env-1' }],
+    environments: {
+      get: (id) => (id === 'env-1' ? { resources: [{ kind: 'dir', path: '/ws/from-resource' }] } : undefined),
+    },
+  }
+  const h = harness({ registry })
+  const payload = await body(await h.routeOf(ROUTE_LIST).fetch(new Request(`http://127.0.0.1${ROUTE_LIST}`)))
+  const mine = payload.workspaces.find((w) => w.workspace === '/ws/from-resource')
+  assert.ok(mine, 'the resource shape must resolve the directory as a fallback')
+  assert.equal(mine.id, 'ws-1')
+})
+
+test('list merges a store entry with the registry workspace resolved from its environment', async () => {
+  const registry = {
+    list: () => [
+      { id: 'ws-1', title: 'my-repo', defaultEnvironmentId: 'env-1' },
+      { id: 'ws-2', title: 'other', defaultEnvironmentId: 'env-2' },
+    ],
+    environments: {
+      mainDirectory: (id) => (id === 'env-1' ? '/ws/mine' : '/ws/other'),
+    },
+  }
+  const h = harness({ registry })
+  h.store.add('/ws/mine', '/aff/one')
+  const payload = await body(await h.routeOf(ROUTE_LIST).fetch(new Request(`http://127.0.0.1${ROUTE_LIST}`)))
+  const matches = payload.workspaces.filter((w) => w.workspace === '/ws/mine')
+  assert.equal(matches.length, 1, 'the store key and the registry entry must not duplicate')
+  assert.equal(matches[0].id, 'ws-1')
+  assert.equal(matches[0].title, 'my-repo')
+  assert.deepEqual(matches[0].roots, ['/aff/one'])
+})
+
+test('list skips a malformed registry entity without losing the other workspaces', async () => {
+  const registry = {
+    list: () => [
+      { id: 'ws-broken', title: 'broken' },
+      { id: 'ws-1', title: 'my-repo', defaultEnvironmentId: 'env-1' },
+    ],
+    environments: {
+      mainDirectory: (id) => {
+        if (id === 'env-1') return '/ws/mine'
+        throw new Error('missing environment')
+      },
+    },
+  }
+  const h = harness({ registry })
+  const payload = await body(await h.routeOf(ROUTE_LIST).fetch(new Request(`http://127.0.0.1${ROUTE_LIST}`)))
+  assert.equal(payload.workspaces.length, 1)
+  assert.equal(payload.workspaces[0].workspace, '/ws/mine')
+})
+
 test('add persists a validated physical directory', async () => {
   const h = harness()
   const affiliate = tempDir()
@@ -548,4 +617,3 @@ test('check of a relative path with a symlink result is refused with a reason', 
   assert.equal(payload.writable, false)
   assert.match(payload.reason, /physical path/)
 })
-

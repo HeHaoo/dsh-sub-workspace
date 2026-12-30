@@ -1,137 +1,79 @@
 # dsh-sub-workspace
 
-![version](https://img.shields.io/badge/version-0.2.1-blue) ![npm](https://img.shields.io/npm/v/dsh-sub-workspace) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-0.3.0-blue) ![npm](https://img.shields.io/npm/v/dsh-sub-workspace) ![license](https://img.shields.io/badge/license-MIT-green)
 
-给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的**工作区**加「附属路径」：
-在会话自己的工作区目录之外，额外允许写几个目录。**按工作区隔离**，改完**下一次工具调用就生效**。
+给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的**工作区**增加「附属路径」：
+在当前工作区目录之外，额外允许写入若干目录。配置**按工作区隔离**，增删后**下一次工具调用立即生效**。
 
-## 为什么需要
+## 功能
 
-DSH 的 `workspace-write` 沙箱只允许写会话的 cwd。官方另有 `additionalWritableRoots`，
-但那是**部署级**的——一配就所有工作区共享。
-
-前后端分属两个仓库时（`my-web-app` + `my-api-service`）这个粒度太粗。本插件把它变成**工作区级**。
+- **工作区级隔离**：每个工作区的附属路径独立保存，互不影响；同一工作区下的会话共享配置。
+- **无需改动官方实现**：通过包裹沙箱策略，官方 `write` / `edit` / `bash` 等工具直接识别附属路径。
+- **立即生效**：增删路径后下一次工具调用即可写入，无需重启 DSH，也无需重开会话。
+- **多种路径写法**：支持绝对路径、`~/` 家目录路径，以及相对当前工作区的路径。
+- **安全校验**：只接受已存在的物理目录，拒绝软链、不存在的路径和普通文件。
+- **两种管理方式**：侧栏工作区行的行内按钮 + 管理面板，或让模型调用 `sub_workspace` 工具。
+- **中英文界面**：按钮、面板、插件说明与详情文档跟随 DSH 的语言设置（中文 / English）。
 
 ## 安装
 
-### 方式一：在 Harness Desktop 里装（推荐）
+在 Harness Desktop 中打开 **插件 → 添加插件**，输入以下任意一项：
 
-**插件** → **添加插件**，输入框接受三种来源：
+- npm 包名：`dsh-sub-workspace`
+- Git 仓库地址：`https://github.com/HeHaoo/dsh-sub-workspace.git`
 
-| 填什么 | 例子 |
-| --- | --- |
-| npm 包名 | `dsh-sub-workspace` |
-| Git 仓库地址 | `https://github.com/HeHaoo/dsh-sub-workspace.git` |
-| 本地目录 | `/opt/src/dsh-sub-workspace`（Windows：`D:\\src\\dsh-sub-workspace`） |
-
-装完**重启 DSH**。
-
-### 方式二：本地克隆 + 脚本
-
-```bash
-git clone https://github.com/HeHaoo/dsh-sub-workspace.git
-cd dsh-sub-workspace
-./scripts/install.sh --dry-run   # 先看它要做什么，不写任何文件
-./scripts/install.sh             # 建软链 + 把包名加进 profile 的 bundles
-```
-
-然后**重启 DSH**。脚本幂等、只写文件、不跑 pnpm；`--profile web` 可换 profile，
-`--help` 看全部参数。
+安装完成后**重启 DSH**。
 
 ## 使用
 
-**① 点「附属」按钮** —— 侧栏每个工作区行末尾会多出一个小按钮，点开就是管理面板：
-列出当前的附属路径（可移除）、输入框添加。
+侧栏每个工作区行末尾会有一个行内按钮（中文界面为 **「附属区」**，English 为 **Affiliate**）。
+点击打开 **「附属工作区」** / **Affiliate workspaces** 面板：
 
-路径可以写绝对路径、家目录或相对工作区的路径：
+- 列出当前工作区的附属路径，每条可以**移除**；
+- 在输入框填写路径后点击**添加**或按 Enter。
+
+路径写法：
 
 | 写法 | 结果 |
 | --- | --- |
-| 绝对路径 | 直接用（Windows 写 `D:\\src\\other-repo`） |
-| `~/src/other-repo`、`~` | 展开成你的 home |
-| `../other-repo`、`./sibling` | 相对当前配置的工作区目录解析 |
-| `~someuser/...` | **不支持**，明确报错（不猜） |
+| 绝对路径 | 直接使用（Windows 示例：`D:\src\other-repo`） |
+| `~/src/other-repo`、`~` | 展开为用户 home 目录 |
+| `../other-repo`、`./sibling` | 相对当前工作区目录解析 |
+| `~someuser/...` | 不支持，会明确报错而不是猜测用户目录 |
 
-相对路径始终以**当前工作区目录**为基准，而不是进程的启动目录，所以从一个工作区切到另一个工作区，
-同一个相对写法指向的是各自的目录。
+相对路径始终以**当前工作区目录**为基准，而不是进程启动目录，所以切换工作区后同一个相对写法指向各自目录。
 
-**② 直接跟模型说** —— 「把 ~/dev/my-api-service 加到这个工作区的附属路径」，模型会调
-`sub_workspace` 工具：`list` / `add` / `remove` / `set` / `check`。
+也可以直接对模型说：「把 ~/dev/my-api-service 加到这个工作区的附属路径」。模型会调用 `sub_workspace` 工具，支持 `list` / `add` / `remove` / `set` / `check`。
 
-改完**下一次工具调用即刻生效**，不用重启、不用重开会话。
+改完**下一次工具调用即刻生效**。
 
 ## 路径规则
 
-- 必须是**已存在**的**目录**
-- 不接受软链：`realpath` 解出的路径必须等于你写的路径（防止 grant 被重定向）
-- `~` 先展开；相对路径先按工作区目录解析；然后走完全相同的检查链——所以软链禁令对三种写法一视同仁
+- 必须是**已存在**的**目录**；
+- 不接受软链：`realpath` 解析出的物理路径必须与填写的路径一致；
+- `~` 先展开；相对路径先按工作区目录解析；之后走完全相同的检查链，因此软链禁令对所有写法一视同仁。
 
-校验在写入前完成。官方在强制路径时遇到坏条目会抛错、导致**所有**写入失败；本插件不让坏条目进入热路径。
-
-作用域是**工作区**不是会话：同一目录下的所有会话共享同一份附属路径。
+作用域是**工作区**而不是会话：同一目录下的所有会话共享同一份附属路径。
 
 ## 已知限制
 
-1. 只在 `workspace-write` 下生效（`read-only` 本来啥都不许写，`danger-full-access` 本来无限制）。
-2. 依赖 `tools` / `sandboxPolicy` / `workspaceRegistry` 三个服务；缺一个插件会**保持未激活**
-   （不是挂载失败，`apply()` 压根不跑）。侧栏一个按钮都没有时先查这个。
-3. 跨进程的 store 变更最多滞后约 **1 秒**（装饰侧和 HTTP 侧各持一个 store 实例，靠 mtime 限流刷新）。
-   面板和工具在进程内改是**即时**的；只有你手改 `affiliates.json` 时才有这点延迟。
-4. 改插件代码：**宿主半必须重启**（`decorate.js` / `index.js` / `store.js` / `routes.js`），
-   浏览器半 `client.js` 刷新页面即可（宿主按磁盘内容下发）。
-
-## 测试
-
-```bash
-node --test test/*.test.mjs    # 95 项
-```
-
-真实 DSH + 真实浏览器上的端到端验证（可选，需要 DSH 和 Chrome）：
-
-```bash
-node scripts/verify/run-all.mjs                              # 5 个检查
-node scripts/verify/run-all.mjs --only api,routes,sandbox    # 不需要浏览器，约 0.4 秒
-node scripts/verify/relative-live-check.mjs                  # 相对路径端到端（add → check → remove）
-```
-
-端口默认 52524，用 `--port` / `DSH_PORT` 覆盖；CDP 默认 9334，用 `--cdp-port` 覆盖。
-没有调试端口时脚本以退出码 2（SKIP）结束并说明前置条件，不会假装通过。
+1. 只在 `workspace-write` 模式下生效；`read-only` 与 `danger-full-access` 模式不需要额外授权。
+2. 依赖 DSH 的 `sandboxPolicy` / `workspaceRegistry` 服务；缺少这些服务的环境不会激活本插件。
+3. 运行中进程外部的改动（例如手动编辑 `~/.dsh/sub-workspace/affiliates.json`）最多约 1 秒后生效；通过面板或工具进行的改动立即生效。
+4. 升级插件后需要重启 DSH。
 
 ## 更新日志
 
+### 0.3.0
+
+- 适配 DSH 0.4：工作区目录改为从默认环境解析，修复部分工作区不显示「附属区」按钮的问题。
+- 界面文案、插件标题/说明和详情文档跟随 DSH 语言设置（中文 / English），支持运行时即时切换。
+- 按钮文案调整为「附属区 / Affiliate」，面板与插件显示名为「附属工作区 / Affiliate workspaces」。
+
 ### 0.2.1
 
-- 新增：配置附属工作区时支持**相对路径**，以当前工作区目录为基准解析（`../other-repo`、`./sibling` 等）。
-- 相对路径与绝对路径/`~/` 走完全相同的校验链：目录必须存在、拒绝软链；无工作区上下文的相对路径调用仍被拒绝。
-- 新增 `scripts/verify/relative-live-check.mjs`，对运行中的 DSH 做相对路径 add → check → remove 端到端验证。
-
-
-## 文件结构
-
-```
-lib/
-  index.js      宿主激活：装饰 + 注册工具 + 挂路由
-  decorate.js   核心：包裹 sandboxPolicy.resolve()
-  store.js      状态：按 cwd 索引，原子写
-  paths.js      校验：物理目录、拒软链、~/ 展开
-  tool.js       sub_workspace 工具
-  routes.js     宿主 HTTP 桥（/api/sub-workspace/*）
-  client.js     浏览器侧：行内「附属」按钮 + 管理面板
-scripts/
-  install.sh    幂等安装
-  verify/       真实 DSH + 真实浏览器的验证套件
-test/           95 项单元测试
-```
-
-## 深入
-
-实现细节、踩过的坑、以及**为什么这么设计**都在 **[docs/INTERNALS.md](./docs/INTERNALS.md)**：
-
-- 为什么包裹 `resolve()` 一个点就能覆盖全部 17 个消费方，以及为什么不能替换服务
-- 为什么按 cwd 而不是 workspaceId 索引
-- cordis Proxy 的 `get` 不幂等——「追加路径不立即生效」那个 bug 的根因
-- 行类型判据：为什么不能靠 label 文本认工作区行
-- 三条样式护栏：为什么禁止幻影令牌和硬编码颜色
+- 支持相对工作区路径（`../other-repo`、`./sibling` 等）。
+- 相对路径与绝对路径、`~/` 使用相同的校验规则：目录必须存在、拒绝软链。
 
 ## License
 

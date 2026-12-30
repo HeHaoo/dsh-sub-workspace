@@ -1,12 +1,13 @@
 {
   "name": "dsh-sub-workspace",
-  "version": "0.2.1",
-  "description": "Per-workspace affiliate (extra writable) paths for DeepSeek Harness: decorate the live sandboxPolicy service so official write/edit/bash tools honor workspace-scoped extra roots, plus an inline '附属' button on every workspace row that opens an affiliate-path panel, with changes taking effect immediately for both new and historical sessions.",
+  "version": "0.3.0",
+  "description": "Per-workspace affiliate (extra writable) paths for DeepSeek Harness: decorate the live sandboxPolicy service so official write/edit/bash tools honor workspace-scoped extra roots, plus an inline Affiliate (附属区) button on every workspace row that opens the Affiliate workspaces (附属工作区) panel, with changes taking effect immediately for both new and historical sessions.",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "dsh": {
@@ -14,8 +15,18 @@
       "patch": "./cordis.patch.yml"
     },
     "client": {
-      "platform": "web"
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale"
+      ]
     }
   },
-  "license": "MIT"
+  "license": "MIT",
+  "files": [
+    "lib",
+    "locale",
+    "docs",
+    "cordis.patch.yml",
+    "README.md"
+  ]
 }

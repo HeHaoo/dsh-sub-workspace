@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Affiliate workspaces",
+    "description": "Adds per-workspace affiliate paths: a workspace can write to extra directories beyond its own root without changing the global sandbox policy. Each workspace row gets an inline Affiliate button that opens the Affiliate workspaces panel; changes take effect on the next tool call.",
+    "detail": "docs/DETAIL.md"
+  }
+}

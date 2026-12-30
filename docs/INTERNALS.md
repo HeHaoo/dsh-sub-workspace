@@ -96,7 +96,7 @@ undo 按原样 `delete`（而不是把继承来的函数重新赋成 own propert
 
 ## 4. 行类型判据：为什么不能靠 label 文本
 
-**症状**：新建会话的默认标题撞上某个目录名时，**会话行也被挂上「附属」按钮**（实测 76 个会话行里 17 个中招）。
+**症状**：新建会话的默认标题撞上某个目录名时，**会话行也被挂上「附属区」按钮**（实测 76 个会话行里 17 个中招）。
 
 **根因**：侧栏把工作区行、**文件夹行**、会话行、会话分组行混在同一棵树里，每行都是
 `div.bw-row[role="treeitem"]`，而且**工作区行和文件夹行的 class 完全一样**（都只有 `bw-row`）。
@@ -123,7 +123,7 @@ undo 按原样 `delete`（而不是把继承来的函数重新赋成 own propert
 
 ---
 
-## 5. 「附属」按钮是怎么挂上去的
+## 5. 「附属区」按钮是怎么挂上去的
 
 侧栏由 `dsh-better-workspace` 自绘，没给插件留插槽——只能从外部观察 DOM。
 
@@ -139,7 +139,7 @@ undo 按原样 `delete`（而不是把继承来的函数重新赋成 own propert
 ```js
 const button = document.createElement('button')
 button.setAttribute('data-subworkspace-trigger', '1')
-button.textContent = '附属'
+button.textContent = translate('button')  // 「附属区」 / Affiliate
 button.className = TRIGGER_CLASS        // 'sws-trigger'，样式全在注入的样式表里
 button.addEventListener('click', ...)   // 用按钮的 rect 定位面板
 row.appendChild(button)                 // ← 行尾追加，不是菜单项
@@ -171,7 +171,7 @@ row.appendChild(button)                 // ← 行尾追加，不是菜单项
    结果**白底白字**。
 2. **任何 `var(--token, fallback)` 的 fallback 不许是颜色字面量。** 同上：fallback 一旦生效就等于
    写死了颜色，另一个主题下必然错。
-3. **「附属」按钮的样式必须来自 `.sws-trigger` 这条 CSS 类，不许有 inline 颜色/边框/透明度。**
+3. **「附属区」按钮的样式必须来自 `.sws-trigger` 这条 CSS 类，不许有 inline 颜色/边框/透明度。**
    内联值不知道主题存在，换主题时不会跟着变。
 
 面板表面照抄宿主菜单材质（`_material_1w4el_21` / `_media_bgejw_80`）：半透明填充 +
@@ -245,7 +245,7 @@ lib/
   paths.js      校验：物理目录、拒软链、~/ 展开
   tool.js       sub_workspace 工具（5 个动作）
   routes.js     宿主 HTTP 桥（/api/sub-workspace/*）
-  client.js     浏览器侧：行内「附属」按钮 + 管理面板
+  client.js     浏览器侧：行内「附属区」按钮 + 「附属工作区」面板
 scripts/
   install.sh    幂等安装（只写文件，不跑 pnpm；支持 --dry-run）
   verify/       真实 DSH + 真实浏览器的验证套件
